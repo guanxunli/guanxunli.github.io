@@ -20,6 +20,16 @@
 # production
 /build
 
+# CV LaTeX build output (the website serves public/assets/cv.pdf)
+/public/assets/cv-tex/*.aux
+/public/assets/cv-tex/*.dvi
+/public/assets/cv-tex/*.fdb_latexmk
+/public/assets/cv-tex/*.fls
+/public/assets/cv-tex/*.log
+/public/assets/cv-tex/*.out
+/public/assets/cv-tex/*.synctex.gz
+/public/assets/cv-tex/cv.pdf
+
 # misc
 .DS_Store
 *.pem
