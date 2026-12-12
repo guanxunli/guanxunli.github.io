@@ -5,7 +5,9 @@ import About from '@/components/home/About';
 import SelectedPublications from '@/components/home/SelectedPublications';
 import PublicationsList from '@/components/publications/PublicationsList';
 import TextPage from '@/components/pages/TextPage';
-import CardPage from '@/components/pages/CardPage';
+import CardPage, { CardDetails, CardTitle } from '@/components/pages/CardPage';
+import ResearchInterests from './ResearchInterests';
+import styles from './Home.module.css';
 import type { SiteConfig } from '@/lib/config';
 import { Publication } from '@/types/publication';
 import { CardItem, CardPageConfig, PublicationPageConfig, TextPageConfig } from '@/types/page';
@@ -43,6 +45,68 @@ interface HomePageClientProps {
   defaultLocale: string;
 }
 
+function Timeline({ section }: { section: SectionConfig }) {
+  return (
+    <section className={styles.timeline} id={section.id}>
+      <h2 className={styles.heading}>{section.title}</h2>
+      {section.items?.map((item, index) => (
+        <article
+          key={index}
+          className={styles.entry}
+          data-current={section.id === 'experience' && /\bpresent\b/i.test(item.date ?? '')}
+        >
+          <div>
+            <CardTitle item={item} />
+            <div className={styles.organization}>
+              {(item.role || item.subtitle) && <span>{item.role || item.subtitle}</span>}
+              {item.institution && <span>{item.institution}</span>}
+            </div>
+          </div>
+          {item.date && <span className={styles.date}>{item.date}</span>}
+          <CardDetails item={item} timeline />
+        </article>
+      ))}
+    </section>
+  );
+}
+
+function AboutSections({ sections, interests, onePage }: {
+  sections: SectionConfig[];
+  interests?: string[];
+  onePage?: boolean;
+}) {
+  const bio = sections.find((section) => section.type === 'markdown');
+
+  return (
+    <div className={styles.sections}>
+      {!bio && interests?.length ? <ResearchInterests items={interests} /> : null}
+      {sections.map((section) => {
+        switch (section.type) {
+          case 'markdown':
+            return (
+              <div key={section.id} className={styles.intro}>
+                <About content={section.content || ''} title={section.title} />
+                {section === bio && interests?.length ? <ResearchInterests items={interests} /> : null}
+              </div>
+            );
+          case 'cards':
+            return <Timeline key={section.id} section={section} />;
+          case 'publications':
+            return (
+              <div key={section.id} className="col-span-full">
+                <SelectedPublications
+                  publications={section.publications || []}
+                  title={section.title}
+                  enableOnePageMode={onePage}
+                />
+              </div>
+            );
+        }
+      })}
+    </div>
+  );
+}
+
 export default function HomePageClient({ dataByLocale, defaultLocale }: HomePageClientProps) {
   const locale = useLocaleStore((state) => state.locale);
   const fallback = dataByLocale[defaultLocale] || Object.values(dataByLocale)[0];
@@ -53,78 +117,25 @@ export default function HomePageClient({ dataByLocale, defaultLocale }: HomePage
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 bg-background min-h-screen">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
-        <div className="lg:col-span-1">
-          <Profile
-            author={data.author}
-            social={data.social}
-            features={data.features}
-            researchInterests={data.researchInterests}
-          />
-        </div>
-
-        <div className="lg:col-span-2 space-y-8">
-          {data.pagesToShow.map((page) => (
-            <section key={page.id} id={page.id} className="scroll-mt-24 space-y-8">
-              {page.type === 'about' && page.sections.map((section: SectionConfig) => {
-                switch (section.type) {
-                  case 'markdown':
-                    return (
-                      <About
-                        key={section.id}
-                        content={section.content || ''}
-                        title={section.title}
-                      />
-                    );
-                  case 'publications':
-                    return (
-                      <SelectedPublications
-                        key={section.id}
-                        publications={section.publications || []}
-                        title={section.title}
-                        enableOnePageMode={data.enableOnePageMode}
-                      />
-                    );
-                  case 'cards':
-                    return (
-                      <CardPage
-                        key={section.id}
-                        config={{
-                          type: 'card',
-                          title: section.title || '',
-                          items: section.items || [],
-                        }}
-                        embedded={true}
-                      />
-                    );
-                  default:
-                    return null;
-                }
-              })}
-              {page.type === 'publication' && (
-                <PublicationsList
-                  config={page.config}
-                  publications={page.publications}
-                  embedded={true}
-                />
-              )}
-              {page.type === 'text' && (
-                <TextPage
-                  config={page.config}
-                  content={page.content}
-                  embedded={true}
-                />
-              )}
-              {page.type === 'card' && (
-                <CardPage
-                  config={page.config}
-                  embedded={true}
-                />
-              )}
-            </section>
-          ))}
-        </div>
+    <div className={styles.home}>
+      <Profile author={data.author} social={data.social} features={data.features} />
+      <div className="site-wrap">
+        {data.pagesToShow.map((page) => (
+          <section key={page.id} id={page.id} className={page.type === 'about' ? undefined : 'py-10'}>
+            {page.type === 'about' && (
+              <AboutSections
+                sections={page.sections}
+                interests={data.researchInterests}
+                onePage={data.enableOnePageMode}
+              />
+            )}
+            {page.type === 'publication' && (
+              <PublicationsList config={page.config} publications={page.publications} embedded />
+            )}
+            {page.type === 'text' && <TextPage config={page.config} content={page.content} embedded />}
+            {page.type === 'card' && <CardPage config={page.config} embedded />}
+          </section>
+        ))}
       </div>
     </div>
   );

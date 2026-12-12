@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useThemeStore, resolveTheme } from '@/lib/stores/themeStore';
 
 type MediaQueryListWithDeprecated = MediaQueryList & {
@@ -9,16 +9,9 @@ type MediaQueryListWithDeprecated = MediaQueryList & {
 };
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const { theme } = useThemeStore();
-  const [mounted, setMounted] = useState(false);
+  const theme = useThemeStore((state) => state.theme);
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  useEffect(() => {
-    if (!mounted) return;
-
     const root = document.documentElement;
 
     const apply = () => {
@@ -53,12 +46,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         }
       }
     };
-  }, [theme, mounted]);
+  }, [theme]);
 
-  // Prevent flash of unstyled content
-  if (!mounted) {
-    return <div style={{ visibility: 'hidden' }}>{children}</div>;
-  }
-
+  // The layout bootstrap sets the initial theme before first paint. Keep the
+  // statically exported content visible and avoid remounting the canvas.
   return <>{children}</>;
-} 
+}

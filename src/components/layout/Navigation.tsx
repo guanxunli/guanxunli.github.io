@@ -1,17 +1,16 @@
 'use client';
 
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Disclosure } from '@headlessui/react';
-import { Bars3Icon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ArrowUpRight, Menu, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import type { SiteConfig } from '@/lib/config';
 import { useLocaleStore } from '@/lib/stores/localeStore';
 import { useMessages } from '@/lib/i18n/useMessages';
 import type { I18nRuntimeConfig } from '@/types/i18n';
+import styles from './Layout.module.css';
 
 interface NavigationProps {
   items: SiteConfig['navigation'];
@@ -20,6 +19,30 @@ interface NavigationProps {
   i18n: I18nRuntimeConfig;
   itemsByLocale?: Record<string, SiteConfig['navigation']>;
   siteTitleByLocale?: Record<string, string>;
+}
+
+function ProbabilityMark() {
+  return (
+    <svg
+      aria-hidden="true"
+      className={styles.symbol}
+      viewBox="0 0 38 32"
+      width="38"
+      height="32"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.35"
+      strokeLinejoin="round"
+    >
+      <path d="M1 28 C9 28 10 4 17 4 S24 28 37 28" />
+      <path d="M1 27 C10 27 11.25 5.4 18 5.4 S24.8 27 37 27" />
+      <path d="M1 26 C11 26 12.5 6.8 19 6.8 S25.6 26 37 26" />
+      <path d="M1 25 C12 25 13.75 8.2 20 8.2 S26.4 25 37 25" />
+      <path d="M1 24 C13 24 15 9.6 21 9.6 S27.2 24 37 24" />
+      <path d="M1 23 C14 23 16.25 11 22 11 S28 23 37 23" />
+      <path d="M1 22 C15 22 17.5 12.4 23 12.4 S28.8 22 37 22" />
+    </svg>
+  );
 }
 
 export default function Navigation({
@@ -32,327 +55,137 @@ export default function Navigation({
 }: NavigationProps) {
   const pathname = usePathname();
   const locale = useLocaleStore((state) => state.locale);
-  const [scrolled, setScrolled] = useState(false);
-  const [activeHash, setActiveHash] = useState('');
-  const [hoveredHref, setHoveredHref] = useState<string | null>(null);
   const messages = useMessages();
-  const navContainerRef = useRef<HTMLDivElement>(null);
-  const [indicatorStyle, setIndicatorStyle] = useState<{
-    left: number;
-    width: number;
-    top: number;
-    height: number;
-  } | null>(null);
+  const [open, setOpen] = useState(false);
+  const [activeHash, setActiveHash] = useState('');
+  const navRef = useRef<HTMLElement>(null);
+  const menuRef = useRef<HTMLButtonElement>(null);
   const resolvedLocale = i18n.enabled ? locale : i18n.defaultLocale;
-
-  const effectiveItems = useMemo(() => {
-    return itemsByLocale?.[resolvedLocale] || itemsByLocale?.[i18n.defaultLocale] || items;
-  }, [i18n.defaultLocale, items, itemsByLocale, resolvedLocale]);
-
-  const effectiveSiteTitle = useMemo(() => {
-    return siteTitleByLocale?.[resolvedLocale] || siteTitleByLocale?.[i18n.defaultLocale] || siteTitle;
-  }, [i18n.defaultLocale, resolvedLocale, siteTitle, siteTitleByLocale]);
+  const effectiveItems = itemsByLocale?.[resolvedLocale] || itemsByLocale?.[i18n.defaultLocale] || items;
+  const effectiveSiteTitle = siteTitleByLocale?.[resolvedLocale] || siteTitleByLocale?.[i18n.defaultLocale] || siteTitle;
 
   useEffect(() => {
-    const handleScroll = () => {
-      setScrolled(window.scrollY > 20);
+    if (!open) return;
+
+    const mobile = window.matchMedia('(max-width: 760px)');
+    const close = () => setOpen(false);
+    const dismissOutside = (event: Event) => {
+      if (event.target instanceof Node && !navRef.current?.contains(event.target)) close();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        close();
+        menuRef.current?.focus();
+      }
     };
 
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  const visibleSections = useRef(new Set<string>());
+    if (menuRef.current?.matches(':focus-visible')) {
+      navRef.current?.querySelector<HTMLAnchorElement>('#navigation a')?.focus();
+    }
+    mobile.addEventListener('change', close);
+    document.addEventListener('pointerdown', dismissOutside);
+    document.addEventListener('focusin', dismissOutside);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      mobile.removeEventListener('change', close);
+      document.removeEventListener('pointerdown', dismissOutside);
+      document.removeEventListener('focusin', dismissOutside);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
 
   useEffect(() => {
-    if (!enableOnePageMode) {
-      return;
-    }
+    if (!enableOnePageMode) return;
 
-    setActiveHash(window.location.hash);
     const handleHashChange = () => setActiveHash(window.location.hash);
+    handleHashChange();
     window.addEventListener('hashchange', handleHashChange);
 
-    visibleSections.current.clear();
-
-    const observerCallback = (entries: IntersectionObserverEntry[]) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          visibleSections.current.add(entry.target.id);
-        } else {
-          visibleSections.current.delete(entry.target.id);
-        }
-      });
+    const visibleSections = new Set<string>();
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) visibleSections.add(entry.target.id);
+        else visibleSections.delete(entry.target.id);
+      }
 
       const firstVisible = effectiveItems.find(
-        (item) => item.type === 'page' && visibleSections.current.has(item.target)
+        (item) => item.type === 'page' && visibleSections.has(item.target)
       );
-
-      if (firstVisible) {
-        setActiveHash(firstVisible.target === 'about' ? '' : `#${firstVisible.target}`);
-      }
-    };
-
-    const observer = new IntersectionObserver(observerCallback, {
-      root: null,
-      rootMargin: '-20% 0px -60% 0px',
-      threshold: 0,
-    });
+      if (firstVisible) setActiveHash(`#${firstVisible.target}`);
+    }, { rootMargin: '-20% 0px -60% 0px' });
 
     effectiveItems.forEach((item) => {
-      if (item.type !== 'page') {
-        return;
-      }
+      if (item.type !== 'page') return;
       const element = document.getElementById(item.target);
-      if (element) {
-        observer.observe(element);
-      }
+      if (element) observer.observe(element);
     });
 
     return () => {
       window.removeEventListener('hashchange', handleHashChange);
       observer.disconnect();
     };
-  }, [enableOnePageMode, effectiveItems]);
+  }, [enableOnePageMode, effectiveItems, pathname]);
 
-  const isDesktopItemActive = (item: SiteConfig['navigation'][number]) =>
-    item.type === 'link'
-      ? false
-      : enableOnePageMode
-        ? activeHash === `#${item.target}` || (!activeHash && item.target === 'about')
-        : (item.href === '/'
-          ? pathname === '/'
-          : pathname.startsWith(item.href));
-
-  const getDesktopItemHref = (item: SiteConfig['navigation'][number]) =>
-    item.type === 'page' && enableOnePageMode ? `/#${item.target}` : item.href;
-
-  const activeItem = effectiveItems.find((item) => isDesktopItemActive(item)) ?? null;
-  const activeHref = activeItem ? getDesktopItemHref(activeItem) : null;
-  const indicatorHref = hoveredHref ?? activeHref;
-
-  const measureIndicator = useCallback(() => {
-    const container = navContainerRef.current;
-    if (!container || !indicatorHref) {
-      setIndicatorStyle(null);
-      return;
-    }
-
-    const element = container.querySelector<HTMLElement>(
-      `[data-nav-href="${CSS.escape(indicatorHref)}"]`
-    );
-
-    if (!element) {
-      setIndicatorStyle(null);
-      return;
-    }
-
-    setIndicatorStyle({
-      left: element.offsetLeft,
-      width: element.offsetWidth,
-      top: element.offsetTop,
-      height: element.offsetHeight,
-    });
-  }, [indicatorHref]);
-
-  useEffect(() => {
-    measureIndicator();
-  }, [measureIndicator]);
-
-  useEffect(() => {
-    window.addEventListener('resize', measureIndicator);
-    return () => window.removeEventListener('resize', measureIndicator);
-  }, [measureIndicator]);
+  const MenuIcon = open ? X : Menu;
 
   return (
-    <Disclosure as="nav" className="fixed top-0 left-0 right-0 z-50">
-      {({ open }) => (
-        <>
-          <motion.div
-            initial={{ y: -100 }}
-            animate={{ y: 0 }}
-            transition={{ duration: 0.6 }}
-            className={cn(
-              'transition-all duration-300 ease-out',
-              scrolled
-                ? 'bg-background/80 backdrop-blur-xl border-b border-neutral-200/50 shadow-lg'
-                : 'bg-transparent'
-            )}
-          >
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-              <div className="flex justify-between items-center h-16 lg:h-20">
-                <motion.div
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  className="flex-shrink-0"
+    <header className={styles.header}>
+      <nav ref={navRef} className={cn('site-wrap', styles.nav)}>
+        <Link href="/" className={styles.brand} onClick={() => setOpen(false)}>
+          <ProbabilityMark />
+          {effectiveSiteTitle}
+        </Link>
+        <div id="navigation" className={cn(styles.links, open && styles.open)}>
+          {effectiveItems.map((item) => {
+            if (item.type === 'link') {
+              return (
+                <a
+                  key={item.target}
+                  href={item.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setOpen(false)}
                 >
-                  <Link
-                    href="/"
-                    className="text-xl lg:text-2xl font-serif font-semibold text-primary hover:text-accent transition-colors duration-200"
-                  >
-                    {effectiveSiteTitle}
-                  </Link>
-                </motion.div>
+                  {item.title}
+                  <ArrowUpRight size={15} strokeWidth={1.65} aria-hidden="true" />
+                </a>
+              );
+            }
 
-                <div className="hidden lg:block">
-                  <div className="ml-10 flex items-center space-x-3">
-                    <div
-                      ref={navContainerRef}
-                      className="relative flex items-baseline space-x-1"
-                      onMouseLeave={() => setHoveredHref(null)}
-                    >
-                      {indicatorStyle && (
-                        <motion.div
-                          className={cn(
-                            'absolute rounded-lg pointer-events-none',
-                            hoveredHref && hoveredHref !== activeHref
-                              ? 'bg-accent/[0.07]'
-                              : 'bg-accent/10'
-                          )}
-                          initial={false}
-                          animate={{
-                            left: indicatorStyle.left,
-                            width: indicatorStyle.width,
-                            top: indicatorStyle.top,
-                            height: indicatorStyle.height,
-                          }}
-                          transition={{
-                            type: 'spring',
-                            stiffness: 400,
-                            damping: 28,
-                          }}
-                        />
-                      )}
-                      {effectiveItems.map((item) => {
-                        const isActive = isDesktopItemActive(item);
-                        const href = getDesktopItemHref(item);
-                        const className = cn(
-                          'relative px-3 py-2 text-sm font-medium rounded-lg transition-colors duration-150',
-                          isActive
-                            ? 'text-primary'
-                            : hoveredHref === href
-                              ? 'text-primary'
-                              : 'text-neutral-600'
-                        );
+            const hashLink = enableOnePageMode && item.type === 'page';
+            const active = hashLink
+              ? activeHash === `#${item.target}` || (!activeHash && item.target === 'about')
+              : item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
 
-                        if (item.type === 'link') {
-                          return (
-                            <a
-                              key={item.target}
-                              href={href}
-                              data-nav-href={href}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onMouseEnter={() => setHoveredHref(href)}
-                              className={className}
-                            >
-                              {item.title}
-                            </a>
-                          );
-                        }
-
-                        return (
-                          <Link
-                            key={item.target}
-                            href={href}
-                            data-nav-href={href}
-                            prefetch={true}
-                            onClick={() => enableOnePageMode && setActiveHash(`#${item.target}`)}
-                            onMouseEnter={() => setHoveredHref(href)}
-                            className={className}
-                          >
-                            {item.title}
-                          </Link>
-                        );
-                      })}
-                    </div>
-                    <ThemeToggle />
-                  </div>
-                </div>
-
-                <div className="lg:hidden flex items-center space-x-2">
-                  <ThemeToggle />
-                  <Disclosure.Button className="inline-flex items-center justify-center p-2 rounded-md text-neutral-600 hover:text-primary hover:bg-neutral-100 dark:hover:bg-neutral-800 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-accent transition-colors duration-200">
-                    <span className="sr-only">{messages.navigation.openMainMenu}</span>
-                    <motion.div
-                      animate={{ rotate: open ? 180 : 0 }}
-                      transition={{ duration: 0.2 }}
-                    >
-                      {open ? (
-                        <XMarkIcon className="block h-6 w-6" aria-hidden="true" />
-                      ) : (
-                        <Bars3Icon className="block h-6 w-6" aria-hidden="true" />
-                      )}
-                    </motion.div>
-                  </Disclosure.Button>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-
-          <AnimatePresence>
-            {open && (
-              <Disclosure.Panel static>
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  exit={{ opacity: 0, height: 0 }}
-                  transition={{ duration: 0.3 }}
-                  className="lg:hidden bg-background/95 backdrop-blur-xl border-b border-neutral-200/50 shadow-lg"
-                >
-                  <div className="px-2 pt-2 pb-3 space-y-1 sm:px-3">
-                    {effectiveItems.map((item, index) => {
-                      const href = getDesktopItemHref(item);
-                      const isActive = item.type === 'link'
-                        ? false
-                        : enableOnePageMode
-                          ? (item.href === '/' ? pathname === '/' && !activeHash : activeHash === `#${item.target}`)
-                          : (item.href === '/'
-                            ? pathname === '/'
-                            : pathname.startsWith(item.href));
-
-                      return (
-                        <motion.div
-                          key={item.target}
-                          initial={{ opacity: 0, x: -20 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          transition={{ delay: index * 0.1 }}
-                        >
-                          {item.type === 'link' ? (
-                            <a
-                              href={href}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="block px-3 py-2 rounded-md text-base font-medium transition-all duration-200 text-neutral-600 hover:text-primary hover:bg-neutral-50"
-                            >
-                              {item.title}
-                            </a>
-                          ) : (
-                            <Disclosure.Button
-                              as={Link}
-                              href={href}
-                              prefetch={true}
-                              onClick={() => enableOnePageMode && setActiveHash(item.href === '/' ? '' : `#${item.target}`)}
-                              className={cn(
-                                'block px-3 py-2 rounded-md text-base font-medium transition-all duration-200',
-                                isActive
-                                  ? 'text-primary bg-accent/10 border-l-4 border-accent'
-                                  : 'text-neutral-600 hover:text-primary hover:bg-neutral-50'
-                              )}
-                            >
-                              {item.title}
-                            </Disclosure.Button>
-                          )}
-                        </motion.div>
-                      );
-                    })}
-                  </div>
-                </motion.div>
-              </Disclosure.Panel>
-            )}
-          </AnimatePresence>
-        </>
-      )}
-    </Disclosure>
+            return (
+              <Link
+                key={item.target}
+                href={hashLink ? `/#${item.target}` : item.href}
+                aria-current={active ? 'page' : undefined}
+                prefetch
+                onClick={() => {
+                  setOpen(false);
+                  if (hashLink) setActiveHash(`#${item.target}`);
+                }}
+              >
+                {item.title}
+              </Link>
+            );
+          })}
+        </div>
+        <ThemeToggle className={styles.mode} />
+        <button
+          ref={menuRef}
+          type="button"
+          className={styles.menu}
+          aria-expanded={open}
+          aria-controls="navigation"
+          onClick={() => setOpen(!open)}
+        >
+          <span className="sr-only">{messages.navigation.openMainMenu}</span>
+          <MenuIcon size={22} strokeWidth={1.65} aria-hidden="true" />
+        </button>
+      </nav>
+    </header>
   );
 }
